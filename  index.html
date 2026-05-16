@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cafe GP Calculator</title>
+<style>
+*{box-sizing:border-box;}
+body{font-family:Arial,sans-serif;background:#f5efe8;margin:0;padding:16px;color:#333;}
+.container{max-width:1500px;margin:auto;}
+.card{background:white;border-radius:22px;padding:20px;box-shadow:0 10px 25px rgba(0,0,0,0.08);}
+h1{margin-top:0;font-size:20px;}
+.settings{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;align-items:flex-end;}
+.setting-box{background:#faf7f2;padding:12px;border-radius:14px;display:flex;align-items:center;gap:10px;}
+.setting-box label{font-size:14px;white-space:nowrap;}
+.setting-box input[type=number]{width:70px;padding:8px;border-radius:10px;border:1px solid #ddd;text-align:center;font-size:15px;}
+.setting-box input[type=date]{padding:8px;border-radius:10px;border:1px solid #ddd;font-size:14px;}
+
+.btn-print{
+  background:#4a7c59;color:white;border:none;padding:12px 22px;
+  border-radius:12px;font-size:15px;cursor:pointer;font-weight:bold;
+  display:flex;align-items:center;gap:8px;
+}
+.btn-print:hover{background:#3a6347;}
+
+.table-wrapper{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px;}
+table{border-collapse:collapse;min-width:620px;width:100%;}
+th,td{border-bottom:1px solid #eee;padding:10px 8px;text-align:center;white-space:nowrap;font-size:14px;}
+th{background:#faf7f2;}
+td:first-child,th:first-child{
+  position:sticky;left:0;background:white;z-index:2;
+  text-align:left;font-weight:bold;border-right:2px solid #eee;
+  min-width:130px;max-width:130px;
+}
+th:first-child{background:#faf7f2;z-index:3;}
+.price-input{width:62px;padding:7px 4px;border-radius:8px;border:1px solid #ddd;text-align:center;font-size:14px;}
+.green{color:green;font-weight:bold;}
+.small{font-size:12px;opacity:0.7;margin-top:12px;}
+.result{min-width:110px;}
+
+/* ===== PRINT STYLES ===== */
+@media print{
+  @page{size:A4 landscape;margin:15mm 12mm;}
+
+  body{background:white;padding:0;margin:0;}
+  .container{max-width:100%;}
+  .card{border-radius:0;padding:0;box-shadow:none;}
+  .settings{display:none;}
+  .btn-print{display:none;}
+  .small{display:none;}
+
+  .print-header{display:block !important;}
+  .print-summary{display:block !important;}
+
+  .table-wrapper{overflow:visible;}
+  table{min-width:unset;width:100%;font-size:11px;}
+  th,td{padding:6px 5px;border-bottom:1px solid #ccc;}
+  th{background:#f0ede8 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+
+  td:first-child,th:first-child{
+    position:static;
+    border-right:1px solid #ccc;
+    min-width:unset;max-width:unset;
+  }
+
+  .price-input{display:none;}
+  .raw-val{display:inline !important;}
+  .green{color:green !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}
+
+.print-header{display:none;margin-bottom:12px;}
+.print-header h2{margin:0;font-size:16px;}
+.print-header p{margin:4px 0;font-size:12px;color:#555;}
+.print-summary{display:none;font-size:12px;margin-bottom:8px;color:#555;}
+.raw-val{display:none;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="card">
+  <h1>☕ ระบบคำนวณราคาเดลิเวอรี่</h1>
+
+  <div class="settings">
+    <div class="setting-box">
+      <label>📅 วันที่</label>
+      <input type="date" id="doc-date">
+    </div>
+    <div class="setting-box">
+      <label>% บวกราคา (Markup)</label>
+      <input type="number" id="markup" value="30">
+    </div>
+    <div class="setting-box">
+      <label>% GP แอป</label>
+      <input type="number" id="gp" value="30">
+    </div>
+    <button class="btn-print" onclick="window.print()">🖨️ พิมพ์ / บันทึก PDF</button>
+  </div>
+
+  <!-- แสดงเฉพาะตอนพิมพ์ -->
+  <div class="print-header" id="print-header">
+    <h2>☕ ตารางราคาเดลิเวอรี่ — Cafe GP</h2>
+    <p id="print-date-line"></p>
+  </div>
+  <div class="print-summary" id="print-summary"></div>
+
+  <div class="table-wrapper">
+  <table>
+  <thead>
+  <tr>
+    <th>เมนู</th>
+    <th>ร้อน</th>
+    <th>เย็น</th>
+    <th>ปั่น</th>
+    <th>ร้อน (แอป)</th>
+    <th>เย็น (แอป)</th>
+    <th>ปั่น (แอป)</th>
+  </tr>
+  </thead>
+  <tbody id="tbody"></tbody>
+  </table>
+  </div>
+
+  <div class="small">พิมพ์ราคาหน้าร้าน → คำนวณราคาแอปอัตโนมัติ | เลื่อนซ้าย-ขวาเพื่อดูครบ</div>
+</div>
+</div>
+
+<script>
+const menus = [
+  "ชาเขียว","ชาไทย","โกโก้","ไมโล / กล้วย / มอลต์","นมไซรัป","นมMIX 2 LAYER",
+  "อิตาเลี่ยนโซดา/แดงโซดา","ญุสุโซดา","น้ำผึ้งมะนาว","น้ำผึ้งมะนาวโซดา""สมูทตี้โยเกิร์ต","ผลไม้ปั่นล้วน","ผลไม้ปั่นนม",
+  "อเมริกาโน","กาแฟนม/ กาแฟนมมะพร้าว","กาแฟ A CUP A DAY","กาแฟนมบิสคอฟ","กาแฟนมสาหร่ายบลู / กาแฟมัทฉะ","กาแฟนอก","coffee tonic soda","มัทฉะเพียว","มัทฉะMIX","มัทฉะน้ำผึ้ง/ผึ้งมะนาว","มัทฉะโซดาผึ้งมะนาว / โซดายุสุ","โฮจิฉะนม","โฮจิฉะกาแฟ/โตนด/ยูสุ","กาแฟนมบิสคอฟ",
+  "เพิ่มวิป","เพิ่มบุกบราวน์","เพิ่มทอปปิ้ง"
+];
+
+// set today's date
+const dateInput = document.getElementById("doc-date");
+const today = new Date();
+dateInput.value = today.toISOString().split("T")[0];
+
+const tbody = document.getElementById("tbody");
+menus.forEach((menu, i) => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td>${menu}</td>
+    <td><input type="number" class="price-input" data-row="${i}" data-type="hot" placeholder="-"><span class="raw-val" id="raw${i}-hot">-</span></td>
+    <td><input type="number" class="price-input" data-row="${i}" data-type="cold" placeholder="-"><span class="raw-val" id="raw${i}-cold">-</span></td>
+    <td><input type="number" class="price-input" data-row="${i}" data-type="frappe" placeholder="-"><span class="raw-val" id="raw${i}-frappe">-</span></td>
+    <td class="result" id="r${i}-hot">-</td>
+    <td class="result" id="r${i}-cold">-</td>
+    <td class="result" id="r${i}-frappe">-</td>
+  `;
+  tbody.appendChild(tr);
+});
+
+function psychologyPrice(p){
+  let r=Math.ceil(p), e=r%10;
+  return e<=4 ? r-e+5 : r-e+9;
+}
+function calcPrice(base, markup, gp){
+  return psychologyPrice(base*(1+markup/100)/(1-gp/100));
+}
+
+function formatThaiDate(val){
+  if(!val) return "-";
+  const [y,m,d] = val.split("-");
+  const months=["","ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+  return `${parseInt(d)} ${months[parseInt(m)]} ${parseInt(y)+543}`;
+}
+
+function updatePrintHeader(){
+  const dateVal = dateInput.value;
+  document.getElementById("print-date-line").textContent = `วันที่: ${formatThaiDate(dateVal)}`;
+  const markup = parseFloat(document.getElementById("markup").value)||0;
+  const gp = parseFloat(document.getElementById("gp").value)||0;
+  document.getElementById("print-summary").textContent =
+    `บวกราคา (Markup): ${markup}%   |   GP แอป: ${gp}%`;
+}
+
+function calculateAll(){
+  const markup = parseFloat(document.getElementById("markup").value)||0;
+  const gp = parseFloat(document.getElementById("gp").value)||0;
+
+  document.querySelectorAll(".price-input").forEach(inp => {
+    const {row, type} = inp.dataset;
+    const cell = document.getElementById(`r${row}-${type}`);
+    const rawEl = document.getElementById(`raw${row}-${type}`);
+    const base = parseFloat(inp.value);
+
+    if(!isNaN(base) && base>0){
+      const final = calcPrice(base, markup, gp);
+      cell.innerHTML = `${base} → <span class="green">${final} ฿</span>`;
+      rawEl.textContent = base;
+    } else {
+      cell.innerHTML = "-";
+      rawEl.textContent = "-";
+    }
+  });
+
+  updatePrintHeader();
+}
+
+document.querySelectorAll("input").forEach(el => el.addEventListener("input", calculateAll));
+calculateAll();
+</script>
+</body>
+</html>
